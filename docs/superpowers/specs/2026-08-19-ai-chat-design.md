@@ -39,8 +39,9 @@ AiChatController.sendMessage(sessionId, text)
        ├─ 3. 若 QUERY_NOTICE → NoticeFetcher.fetchOverview()            // 查 MySQL sys_notice
        │                              → 概述文本(可能为空)
        ├─ 4. ChatContextBuilder.build(历史消息, 概述)                    // 组装 prompt
-       │      → 系统提示 + 最近 N 轮历史 + 数据概述(若有)
-       ├─ 5. AiChatClient.call(prompt)                                  // 调智谱 GLM
+       │      → 历史从 Redis 读取(含步骤1刚存的当前用户消息),截断到最近 N 轮
+       │      → 系统提示 + (数据概述,若有) + 历史(末条为当前用户输入)
+       ├─ 5. AiChatClient.call(messages)                               // 无状态调用,每次显式带历史
        │      → AI 回复文本
        ├─ 6. ChatSessionStore.appendMessage(sessionId, "assistant", reply) // 存 AI 消息
        └─ 7. 返回 reply
@@ -114,6 +115,8 @@ AiChatController.sendMessage(sessionId, text)
 ### 4.4 上下文构建 — ChatContextBuilder
 
 **职责**:组装发给 AI 的消息列表。
+
+**原则(无状态调用)**:每次请求都显式携带历史消息发给模型,不依赖模型服务端的会话记忆——模型侧不保存任何会话状态,上下文完全由本系统从 Redis 读取后组装。ChatService 调用本构建器时,传入的历史已包含当前用户刚输入的那条(因为调用链步骤 1 已先 append 到 Redis),因此发给模型的消息列表末条即当前用户输入,模型据此理解上下文并回复。
 
 **接口**:`List<ChatMessage> build(List<ChatMessage> history, String dataOverview)`。
 
