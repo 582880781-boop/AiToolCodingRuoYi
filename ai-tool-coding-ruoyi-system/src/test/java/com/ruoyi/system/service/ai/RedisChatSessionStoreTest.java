@@ -47,9 +47,15 @@ class RedisChatSessionStoreTest {
 
     @Test
     void appendMessage_pushesJsonToList() {
+        Map<Object, Object> meta = new HashMap<>();
+        meta.put("userId", "1");
+        meta.put("sessionId", "sess1");
+        meta.put("title", "t");
+        meta.put("createTime", "1");
+        meta.put("updateTime", "2");
+        when(hashOps.entries("ai:chat:session:sess1:meta")).thenReturn(meta);
         ChatMessage msg = new ChatMessage("user", "你好");
         msg.setMessageId("m1");
-        when(listOps.size(anyString())).thenReturn(1L);
         store.appendMessage(1L, "sess1", msg);
         verify(listOps).rightPush(eq("ai:chat:session:sess1:msgs"), argThat(s -> s.contains("你好")));
     }
@@ -91,6 +97,10 @@ class RedisChatSessionStoreTest {
     void deleteSession_removesKeys() {
         Map<Object, Object> meta = new HashMap<>();
         meta.put("userId", "1");
+        meta.put("sessionId", "sess1");
+        meta.put("title", "t");
+        meta.put("createTime", "1");
+        meta.put("updateTime", "2");
         when(hashOps.entries("ai:chat:session:sess1:meta")).thenReturn(meta);
         store.deleteSession(1L, "sess1");
         verify(redis).delete("ai:chat:session:sess1:meta");
@@ -106,6 +116,10 @@ class RedisChatSessionStoreTest {
                 .thenReturn(List.of(JSON.toJSONString(m1), JSON.toJSONString(m2)));
         Map<Object, Object> meta = new HashMap<>();
         meta.put("userId", "1");
+        meta.put("sessionId", "sess1");
+        meta.put("title", "t");
+        meta.put("createTime", "1");
+        meta.put("updateTime", "2");
         when(hashOps.entries("ai:chat:session:sess1:meta")).thenReturn(meta);
 
         List<ChatMessage> result = store.getRecentMessages(1L, "sess1", 10);
