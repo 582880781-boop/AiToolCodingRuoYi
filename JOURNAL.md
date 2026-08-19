@@ -59,3 +59,79 @@ Day 1: 与 CC 沙箱机制的搏斗与 REPL 的觉醒
 
 ### 任务清单(12 个 task)
 Task 1 测试基础设施 → Task 2 IntentRouter → Task 3 NoticeFetcher → Task 4 ChatContextBuilder → Task 5 RedisChatSessionStore → Task 6 AiChatClient+Mock → Task 7 ChatService 编排 → Task 8 AiChatController → Task 9 HttpAiChatClient → Task 10 配置外部化+AiConfig → Task 11 前端聊天页+菜单SQL → Task 12 端到端验证(本记录)。
+Day 1.1: 消失的 HttpServletRequest 与 Thymeleaf 的版本暗坑
+1. 问题描述与卡点
+
+本地 Spring Boot 项目启动成功了，但在网页端点击“AI 对话”菜单时，页面一直转圈无反应。IDEA 控制台爆出长长的报错栈，核心错误为：
+org.thymeleaf.exceptions.TemplateInputException: An error happened during template parsing (template: "class path resource [templates/ai/chat.html]")
+我当时有点生气地质问 CC：“你不是做测试了吗？为什么出现这么明显的问题？”
+2. 根因分析与 CC 的自我诊断
+
+CC 的回答让我非常惊喜，它没有狡辩，而是给出了极其精准的工程级诊断：
+
+     直接原因：CC 在生成 chat.html 时，使用了 ${#httpServletRequest.getContextPath()} 来获取项目上下文路径。但在 Thymeleaf 3.1+（Spring Boot 3/4.x 使用）中，出于安全原因（CVE 漏洞修复），#httpServletRequest 这个表达式对象已经被彻底移除了。渲染期解析到 null，导致抛出 EL1011E 错误。
+     为什么自动化测试没抓到？（绝妙的反思）：CC 诚实回答了它的 Task 设计缺陷。它说明之前的单测只覆盖了 Java 层的编译和逻辑，而模板的运行时渲染只有在浏览器发起真实 HTTP 请求时才会触发。CC 的沙箱环境跑不了应用，也没有浏览器，所以无论单测怎么跑都碰不到 Thymeleaf 的渲染问题。这部分注定只能靠端到端的手动测试来抓。
+
+3. 解决过程（原来还能这样）
+
+我原本以为直接把 #httpServletRequest 换成硬编码的 / 就行了，但 CC 的修复策略远比我想的严谨：
+
+    参考现有规范：CC 没有瞎猜，它主动去检索了 RuoYi 项目中现有的模板文件，发现 RuoYi 所有页面都统一使用 [[@{/}]]（Thymeleaf Link 表达式，3.1 兼容）来获取路径。
+    等价复刻语义：CC 发现 [[@{/}]] 返回的是带尾斜杠的 /，而原代码中后续的 URL 拼接是 ctx + '/ai/chat/sessions'（自带前导斜杠）。如果直接替换，会拼成 //ai/chat/...，导致浏览器解析到错误的 host。
+    精准修复：CC 将 chat.html 中的 var ctx = [[${#httpServletRequest.getContextPath()}]] 修改为 var ctx = [[@{/}]].replace(/\/$/, '')。通过正则去除尾斜杠，完美等价复刻了 getContextPath() 的语义，原有的 URL 拼接代码一行都不用改。
+
+4. 学到的东西与注意事项
+
+   AI 生成代码存在“版本幻觉”：DeepSeek 虽然能力强，但它的训练数据里混杂了各种版本的框架代码。它很容易在新版本项目中，写出老版本甚至已废弃的 API 调用（如 Thymeleaf 2.x 的写法）。
+   运行时与编译时的边界：单测能挡住逻辑错误，但挡不住视图渲染、配置加载等运行时问题。必须重视端到端的手动验证。
+   引导 AI 参考现有规范：当遇到框架不兼容时，最好的 Prompt 策略是让 AI 去找“项目里其他能跑通的代码是怎么写的”。这比让 AI 凭空猜测修复方案靠谱得多，能有效保证项目代码风格的一致性。
+
+Day 1.2: 挥之不去的 415 与 target/classes 的滞后陷阱
+
+1. 现象与卡点
+
+Day 1.1 的 Thymeleaf 报错修好后，页面能正常打开了。但输入“你好”点发送，又炸了——IDEA 控制台报：
+org.springframework.web.HttpMediaTypeNotSupportedException: Content-Type 'application/x-www-form-urlencoded;charset=UTF-8' is not supported
+浏览器响应 {"msg":"Content-Type 'application/x-www-form-urlencoded;charset=UTF-8' is not supported","code":500}，页面一直转圈无回复。
+
+2. 根因第一层：$.post 与 @RequestBody 的 Content-Type 错配
+
+诊断很直接：后端 createSession 用 @RequestBody Map<String,String>，只接受 application/json；前端 newSession() 用的是 jQuery 的 $.post，它默认 Content-Type 是 application/x-www-form-urlencoded（即便 data 传的是 JSON 字符串，jQuery 也不会改 content-type）。错配 → 415。
+
+对比 sendMsg() 用的是 $.ajax 且显式设了 contentType:'application/json'（正确）。newSession 漏了。这是 Task 11 brief 的缺陷——写 brief 时 newSession 直接用了 $.post，没设 json content-type。
+
+修复：把 newSession 的 $.post 改成 $.ajax + contentType:'application/json'，与 sendMsg 风格一致。源码层面，这版新 JS 不可能再发 form-urlencoded。
+
+3. 转折：改了 src，硬刷新，415 还在
+
+改完 src 的 chat.html，硬刷新（Cmd+Shift+R）。打开 DevTools 看 Network——那条 /ai/chat/session 请求的 Content-Type 居然还是 application/x-www-form-urlencoded！按理新 JS（$.ajax + contentType:'application/json'）绝不可能产生这个 content-type。说明浏览器加载的还是旧的 $.post 版 JS。
+
+此时立刻意识到：问题不在浏览器缓存，而在**应用根本没在读 src 里的新模板**。
+
+4. 根因第二层（真正的“为什么”）：target/classes 滞后于 src
+
+直接 grep 了 target/classes/templates/ai/chat.html（编译副本），行 60 还是 $.post——旧内容。真相大白：
+
+- 之前跑 mvn install -DskipTests 时，src 的 chat.html 还是 Task 11 原始 brief 内容（含 $.post），被拷贝进了 target/classes。
+- 之后在 src 改了三处（Thymeleaf 的 @{/}、newSession 的 $.ajax、补删除 UI），但只动了 src，**没有重新编译**。
+- spring-boot:run 启动的应用，读模板走 classpath，优先 target/classes（编译副本）而非 src。pom 里虽有 <addResources>true</addResources>，但它没把后续编辑同步过去（监听未触发或时序问题）。
+- 结果：Thymeleaf cache:false 每次请求重读模板，读到的却是 target/classes 里那份旧的 $.post 版 → 无论怎么刷浏览器，跑的都是旧 JS → 415 挥之不去。
+
+（顺带解释了 Day 1.1 为何 Thymeleaf 修复“刷新就生效”：那次恰好 addResources 同步了 ctx 那一处到 target/classes；但 newSession 的改动它没同步。同一机制时好时坏，更说明 addResources 不可靠。）
+
+5. 解决：直接同步编译副本
+
+没走 mvn install（慢），而是直接把 src 的修复版拷到 target/classes：
+cp ai-tool-coding-ruoyi-admin/src/main/resources/templates/ai/chat.html ai-tool-coding-ruoyi-admin/target/classes/templates/ai/chat.html
+
+拷完 grep target/classes 校验：行 79 是 $.ajax、行 63 是 deleteSession、无 $.post、无 #httpServletRequest——三处修复全到位。
+
+再硬刷新浏览器，点“+ 新会话”成功创建（无 415），发“你好”也正常走 AI 回复。问题彻底解决。
+
+6. 教训与注意事项
+
+- **target/classes 是“编译副本”，不是 src 的实时镜像**：改了 src/main/resources 下的资源（模板、配置），若没重编译或重启，应用读的还是旧的 target/classes。这是 Spring Boot 开发的一个隐蔽陷阱。
+- **addResources / devtools 不可迷信**：pom 配的 <addResources>true</addResources> 本应监听 src 变更并同步，但实际时灵时不灵。改了资源后，要么 mvn compile 重新拷贝，要么手动 cp 同步，要么重启应用——别指望它一定生效。
+- **DevTools Network 看 Content-Type 是快速判 JS 新旧的利器**：新 JS 必发 application/json，旧 JS 才发 form-urlencoded。一看 Content-Type 就知道浏览器加载的是哪版 JS，不用猜。
+- **同一调试会话连撞三个 brief 缺陷**：Thymeleaf 3.1 移除 #httpServletRequest、newSession 漏设 json content-type、删除会话 UI 压根没写。这些都是运行时/前端问题，沙箱单测碰不到，只能靠端到端手动验证抓。说明 Task 11 这种“无单测无编译”的前端任务，brief 评审时应额外审前端 API 契约（content-type、HTTP 方法）与测试清单的覆盖度。
+- **规避复发**：改 src/main/resources 下任何资源后，立即 mvn compile 或手动 cp 到 target/classes，再刷新浏览器；别依赖 addResources 自动同步。

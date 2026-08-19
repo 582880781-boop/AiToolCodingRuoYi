@@ -15,6 +15,8 @@
         .chat-input textarea { flex:1; margin-right:8px; }
         .session-item { padding:8px; cursor:pointer; border-radius:4px; }
         .session-item:hover, .session-item.active { background:#e6f7ff; }
+        .session-del { float:right; color:#999; margin-left:8px; font-size:16px; }
+        .session-del:hover { color:#f00; }
     </style>
 </head>
 <body class="gray-bg">
@@ -35,7 +37,7 @@
 </div>
 <th:block th:include="include :: footer" />
 <script th:inline="javascript">
-    var ctx = [[${#httpServletRequest.getContextPath()}]];
+    var ctx = [[@{/}]].replace(/\/$/, '');
     var currentSession = null;
 
     $(function() {
@@ -50,17 +52,40 @@
             var html = '';
             (res.data || []).forEach(function(s) {
                 html += '<div class="session-item" data-id="' + s.sessionId + '" onclick="openSession(\'' + s.sessionId + '\')">' +
-                        escapeHtml(s.title || '新会话') + '</div>';
+                        escapeHtml(s.title || '新会话') +
+                        '<span class="session-del" onclick="event.stopPropagation();deleteSession(\'' + s.sessionId + '\')" title="删除">×</span>' +
+                        '</div>';
             });
             $('#sessionList').html(html);
         });
     }
 
+    function deleteSession(sid) {
+        if (!confirm('确认删除该会话?')) return;
+        $.ajax({
+            url: ctx + '/ai/chat/session/' + sid,
+            type: 'DELETE',
+            success: function() {
+                if (currentSession === sid) {
+                    currentSession = null;
+                    $('#msgArea').html('');
+                }
+                loadSessions();
+            }
+        });
+    }
+
     function newSession() {
-        $.post(ctx + '/ai/chat/session', JSON.stringify({}), function(res) {
-            currentSession = res.data;
-            $('#msgArea').html('');
-            loadSessions();
+        $.ajax({
+            url: ctx + '/ai/chat/session',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({}),
+            success: function(res) {
+                currentSession = res.data;
+                $('#msgArea').html('');
+                loadSessions();
+            }
         });
     }
 
