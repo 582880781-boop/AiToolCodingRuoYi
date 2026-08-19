@@ -9,7 +9,7 @@
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
-    <artifactId>ruoyi-quartz</artifactId>
+    <artifactId>ai-tool-coding-ruoyi-quartz</artifactId>
 
     <description>
         quartz定时任务
@@ -26,7 +26,7 @@
         <!-- 通用工具-->
         <dependency>
             <groupId>com.ruoyi</groupId>
-            <artifactId>ruoyi-common</artifactId>
+            <artifactId>ai-tool-coding-ruoyi-common</artifactId>
         </dependency>
 
     </dependencies>

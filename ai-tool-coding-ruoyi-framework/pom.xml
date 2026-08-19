@@ -9,7 +9,7 @@
     </parent>
     <modelVersion>4.0.0</modelVersion>
 
-    <artifactId>ruoyi-framework</artifactId>
+    <artifactId>ai-tool-coding-ruoyi-framework</artifactId>
 
     <description>
         framework框架核心
@@ -79,7 +79,7 @@
         <!-- 系统模块-->
         <dependency>
             <groupId>com.ruoyi</groupId>
-            <artifactId>ruoyi-system</artifactId>
+            <artifactId>ai-tool-coding-ruoyi-system</artifactId>
         </dependency>
 
     </dependencies>
