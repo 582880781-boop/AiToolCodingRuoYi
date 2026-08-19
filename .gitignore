@@ -44,3 +44,9 @@ nbdist/
 !*/build/*.java
 !*/build/*.html
 !*/build/*.xml
+
+######################################################################
+# AI 密钥本地配置(不提交)
+application-local.yml
+*.local.yml
+.env
