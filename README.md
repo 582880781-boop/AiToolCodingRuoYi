@@ -47,7 +47,13 @@ AiToolCodingRuoYi/
 │   ├── quartz.sql                      # Quartz 调度表
 │   └── ai_chat_menu.sql                # AI 对话菜单（本项目新增，需执行）
 ├── docs/                               # 设计 spec / 实施计划
-├── .claude/skills/                     # Claude CLI 约束规则（见下文）
+├── .claude/                            # Claude CLI 配置根目录（CC 能力沉淀，见下文）
+│   ├── agents/                          # 子代理（async-doc-writer / code-annotator / ruoyi-code-reviewer）
+│   ├── commands/                        # 斜杠命令 SOP（/gen-ruoyi-api / /wrap-up）
+│   ├── hooks/                           # 硬拦截脚本（check_secrets / check_thymeleaf / scan_project_tree）
+│   ├── memory/                          # 踩坑经验库 lessons_learned.md（CC 开工自动读取）
+│   ├── skills/                          # 项目约定规则（被动注入，见下文）
+│   └── settings.local.json              # CC 本地配置（权限白名单 / Hook 注册）
 ├── JOURNAL.md                           # 开发日志（踩坑与决策留痕）
 ├── pom.xml                             # 根 POM（6 模块聚合）
 └── ry.bat / ry.sh                      # 启动脚本
@@ -120,7 +126,16 @@ mvn clean install -DskipTests
 
 ## CC（Claude CLI）能力运用
 
-本项目用 [Claude Code](https://claude.com/claude-code) 辅助开发，并在仓库内沉淀了约束规则，让 AI 严格按本项目约定生成代码。
+本项目用 [Claude Code](https://claude.com/claude-code) 辅助开发，并在仓库内 `.claude/` 沉淀了一整套约束与编排能力，让 AI 严格按本项目约定生成代码。布局如下：
+
+| 子目录 / 文件 | 角色 | 触发方式 |
+|---------------|------|----------|
+| `skills/` | 项目约定"宪法"（版本兼容 / 多模块分层） | 被动注入，写代码前自动触发 |
+| `agents/` | 子代理（async-doc-writer / code-annotator / ruoyi-code-reviewer） | 任务派发，独立上下文 |
+| `commands/` | 斜杠命令 SOP（`/gen-ruoyi-api` / `/wrap-up`） | 主动触发，编排流程 |
+| `hooks/` | 硬拦截脚本（敏感信息 / Thymeleaf 3.1 / 目录树感知） | 工具调用前自动执行 |
+| `memory/` | 踩坑经验库 `lessons_learned.md` | CC 开工自动读取 |
+| `settings.local.json` | 权限白名单 / Hook 注册 | CC 启动加载 |
 
 ### `.claude/skills/project-conventions.md`
 
