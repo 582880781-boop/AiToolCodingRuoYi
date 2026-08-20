@@ -135,3 +135,31 @@ cp ai-tool-coding-ruoyi-admin/src/main/resources/templates/ai/chat.html ai-tool-
 - **DevTools Network 看 Content-Type 是快速判 JS 新旧的利器**：新 JS 必发 application/json，旧 JS 才发 form-urlencoded。一看 Content-Type 就知道浏览器加载的是哪版 JS，不用猜。
 - **同一调试会话连撞三个 brief 缺陷**：Thymeleaf 3.1 移除 #httpServletRequest、newSession 漏设 json content-type、删除会话 UI 压根没写。这些都是运行时/前端问题，沙箱单测碰不到，只能靠端到端手动验证抓。说明 Task 11 这种“无单测无编译”的前端任务，brief 评审时应额外审前端 API 契约（content-type、HTTP 方法）与测试清单的覆盖度。
 - **规避复发**：改 src/main/resources 下任何资源后，立即 mvn compile 或手动 cp 到 target/classes，再刷新浏览器；别依赖 addResources 自动同步。
+
+---
+
+## Day 2: superpowers vibeCoding 的成本与适用边界（8 月 20 日，开发第二天）
+
+### 1. 直观感受
+
+用 superpowers 做 vibeCoding 这两天，最直接的感受是：**它考虑得很周到**。从 brainstorm → 写 plan → SDD 逐任务派 implementer / reviewer → 端到端验证，流程环环相扣；brief / report / progress 账本全程留痕，每个决策都有据可查。对于复杂业务、大规模重构、或者进入陌生领域（我对 RuoYi 不熟、对 Thymeleaf 3.1 的 breaking change 也不熟），这套流程能逼着我把需求和边界想清楚，而不是一头扎进代码里瞎写。
+
+### 2. token 成本（真实账单）
+
+但代价是 **token 烧得飞快**。仅 8 月 18 日半天，按量付费的 GLM-5.2 就耗费超过 100 元。SDD 每个任务要派 implementer subagent + reviewer subagent，加上 controller 自己读 brief / report / diff、跑沙箱变通方案（反复 mvn、grep、Read），一轮 task 动辄几万 token。12 个 task 跑下来，加上中间的沙箱搏斗和端到端验证修复，总开销相当可观。
+
+### 3. 适用边界
+
+因此 superpowers 不是万能锤，要分场景用：
+
+- **适合**：复杂业务逻辑（如这次的 AI 对话：多会话 + 关键词路由 + 结构化查询 + Redis 持久化 + 用户隔离，牵涉多个模块协作）、大规模重构、陌生领域探路、需要可审计的决策留痕。
+- **不适合**：简单 CRUD、写文档、时间紧迫的任务、token 预算有限的活。
+
+### 4. 后续策略
+
+以后开发里我会分层用：
+
+- **复杂业务 / 重构 / 新领域** → 上 superpowers，享受它的周到与留痕。
+- **简单 CRUD / 文档 / 赶时间 / 预算紧** → 直接写，不走 superpowers 流程，省 token。
+
+工具是放大镜，不是万能药。判断清楚任务的复杂度和预算，再决定要不要启动这套重流程。
