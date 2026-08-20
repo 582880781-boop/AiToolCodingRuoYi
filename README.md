@@ -52,6 +52,21 @@ RuoYi 框架提供 Spring Boot 2.x / 3.x / 4.x 多版本分支的并行维护。
 17. 在线构建器：拖动表单元素生成相应的HTML代码。
 18. 连接池监视：监视当前系统数据库连接池状态，可进行分析SQL找出系统性能瓶颈。
 
+## AI 对话功能
+
+本仓库在 RuoYi 基础上新增了 AI 对话功能（多会话管理 + 关键词路由 + 通知公告概述查询 + Redis 持久化 + 用户隔离），模型使用智谱 GLM（glm-5.2），通过 OpenAI 兼容端点调用。实现细节见 `JOURNAL.md`。
+
+### 配置 API Key
+
+API Key 不入库，通过环境变量 `ZHIPU_API_KEY` 注入（`application.yml` 中为 `api-key: ${ZHIPU_API_KEY:}`）。在 IDEA 中配置：
+
+1. 打开 `Run` → `Edit Configurations...`
+2. 选择 `RuoYiApplication` 启动配置
+3. 在 `Environment variables` 一栏填入：`ZHIPU_API_KEY=你的智谱API Key`
+4. 启动应用即可。未配置 Key 时将自动降级为 `MockChatClient`，本地可在无 Key 状态启动。
+
+> **安全提示**：密钥请勿直接写入 `application.yml`（该文件已入库，改动会被提交）。如需本地固定密钥，请放到 `application-local.yml`（已被 `.gitignore` 忽略）。运行前还需启动 Redis 并执行 `sql/ai_chat_menu.sql` 导入菜单。
+
 ## 在线体验
 
 - admin/admin123  
